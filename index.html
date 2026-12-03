@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cronómetro de intervalos</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    /* Color de la pantalla según la fase (variables CSS) */
+    :root                  { --color-fase: #374151; }
+    body.preparacion       { --color-fase: #d97706; }
+    body.trabajo           { --color-fase: #16a34a; }
+    body.descanso          { --color-fase: #2563eb; }
+    body.descansoSeries    { --color-fase: #7c3aed; }
+    body.fin               { --color-fase: #0f766e; }
+
+    body {
+      margin: 0 auto;
+      max-width: 480px;
+      padding: 16px;
+      font-family: system-ui, sans-serif;
+      background: #111827;
+      color: #f9fafb;
+    }
+
+    h1 {
+      font-size: 1.3rem;
+      text-align: center;
+    }
+
+    /* Pantalla principal */
+    .pantalla {
+      background: var(--color-fase);
+      border-radius: 16px;
+      padding: 24px 16px;
+      text-align: center;
+      transition: background 0.3s;
+    }
+
+    #fase {
+      margin: 0;
+      font-size: 1.2rem;
+      font-weight: 600;
+    }
+
+    #tiempo {
+      margin: 0;
+      font-size: clamp(6rem, 35vw, 10rem);
+      font-weight: 800;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Botones */
+    .controles {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 16px 0;
+    }
+
+    .controles button {
+      min-height: 56px;
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: #ffffff;
+      background: #374151;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    .controles button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    #empezar {
+      grid-column: 1 / -1;
+      background: #16a34a;
+    }
+
+    /* Ajustes */
+    .ajustes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .campo {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.9rem;
+    }
+
+    input {
+      width: 100%;
+      padding: 10px;
+      font-size: 1.1rem;
+      color: #f9fafb;
+      background: #1f2937;
+      border: 2px solid #374151;
+      border-radius: 8px;
+    }
+
+    /* Campos opcionales en otro color */
+    .opcional {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      padding: 12px;
+      border: 2px solid #7c3aed;
+      border-radius: 12px;
+    }
+
+    .opcional legend,
+    .opcional .campo {
+      color: #a78bfa;
+    }
+
+    .opcional input {
+      border-color: #7c3aed;
+    }
+
+    /* En pantallas más anchas, un poco más de aire arriba */
+    @media (min-width: 600px) {
+      body {
+        padding-top: 40px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>Cronómetro de intervalos</h1>
+
+  <section class="pantalla">
+    <p id="fase">Listo</p>
+    <p id="tiempo">00</p>
+  </section>
+
+  <section class="controles">
+    <button id="empezar">Empezar</button>
+    <button id="pausa" disabled>Pausar</button>
+    <button id="anterior" disabled>Ronda anterior</button>
+    <button id="siguiente" disabled>Ronda siguiente</button>
+  </section>
+
+  <section class="ajustes">
+    <label class="campo">Preparación (s)
+      <input type="number" id="preparacion" value="10" min="0">
+    </label>
+
+    <label class="campo">Trabajo (s)
+      <input type="number" id="trabajo" value="20" min="1">
+    </label>
+
+    <label class="campo">Descanso (s)
+      <input type="number" id="descanso" value="10" min="0">
+    </label>
+
+    <label class="campo">Rondas
+      <input type="number" id="rondas" value="8" min="1">
+    </label>
+
+    <fieldset class="opcional">
+      <legend>Opcional: series</legend>
+
+      <label class="campo">Series
+        <input type="number" id="series" value="1" min="1">
+      </label>
+
+      <label class="campo">Descanso entre series (s)
+        <input type="number" id="descansoSeries" value="0" min="0">
+      </label>
+    </fieldset>
+  </section>
+
+  <script>
+    // --- Elementos de la página ---
+    const botonEmpezar = document.getElementById("empezar");
+    const botonPausa = document.getElementById("pausa");
+    const botonAnterior = document.getElementById("anterior");
+    const botonSiguiente = document.getElementById("siguiente");
+    const textoTiempo = document.getElementById("tiempo");
+    const textoFase = document.getElementById("fase");
+    const inputPreparacion = document.getElementById("preparacion");
+    const inputTrabajo = document.getElementById("trabajo");
+    const inputDescanso = document.getElementById("descanso");
+    const inputRondas = document.getElementById("rondas");
+    const inputSeries = document.getElementById("series");
+    const inputDescansoSeries = document.getElementById("descansoSeries");
+
+    // --- Estado del cronómetro ---
+    let reloj = null;
+    let enPausa = false;
+    let fase = "";          // "preparacion", "trabajo", "descanso" o "descansoSeries"
+    let segundos = 0;
+    let rondaActual = 1;
+    let serieActual = 1;
+    let tiempoPreparacion = 0;
+    let tiempoTrabajo = 0;
+    let tiempoDescanso = 0;
+    let totalRondas = 1;
+    let totalSeries = 1;
+    let tiempoDescansoSeries = 0;
+
+    // --- Sonido ---
+    let audioCtx = null;
+
+    function pitido(frecuencia, duracion) {
+      if (audioCtx === null) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      const oscilador = audioCtx.createOscillator();
+      const volumen = audioCtx.createGain();
+      oscilador.frequency.value = frecuencia;
+      volumen.gain.value = 0.2;
+      oscilador.connect(volumen);
+      volumen.connect(audioCtx.destination);
+      oscilador.start();
+      oscilador.stop(audioCtx.currentTime + duracion);
+    }
+
+    // --- Funciones ---
+    function mostrarPantalla() {
+      // Cambia el color de la pantalla según la fase
+      document.body.className = fase;
+
+      textoTiempo.textContent = segundos;
+
+      const infoSerie = totalSeries > 1 ? " · serie " + serieActual + " de " + totalSeries : "";
+      const infoRonda = " - ronda " + rondaActual + " de " + totalRondas + infoSerie;
+
+      if (fase === "preparacion") {
+        textoFase.textContent = "Prepárate";
+      } else if (fase === "trabajo") {
+        textoFase.textContent = "Trabajo" + infoRonda;
+      } else if (fase === "descanso") {
+        textoFase.textContent = "Descanso" + infoRonda;
+      } else {
+        textoFase.textContent = "Descanso entre series - serie " + serieActual + " de " + totalSeries;
+      }
+    }
+
+    function iniciarFase(nuevaFase) {
+      fase = nuevaFase;
+
+      if (fase === "preparacion") {
+        segundos = tiempoPreparacion;
+      } else if (fase === "trabajo") {
+        segundos = tiempoTrabajo;
+      } else if (fase === "descanso") {
+        segundos = tiempoDescanso;
+      } else {
+        segundos = tiempoDescansoSeries;
+      }
+
+      // Si la fase dura 0 segundos, la saltamos
+      if (segundos <= 0) {
+        siguienteFase();
+        return;
+      }
+      mostrarPantalla();
+    }
+
+    function siguienteFase() {
+      if (fase === "preparacion") {
+        rondaActual = 1;
+        serieActual = 1;
+        iniciarFase("trabajo");
+      } else if (fase === "trabajo") {
+        if (rondaActual < totalRondas) {
+          iniciarFase("descanso");
+        } else if (serieActual < totalSeries) {
+          iniciarFase("descansoSeries");
+        } else {
+          terminar();
+        }
+      } else if (fase === "descanso") {
+        rondaActual = rondaActual + 1;
+        iniciarFase("trabajo");
+      } else {
+        serieActual = serieActual + 1;
+        rondaActual = 1;
+        iniciarFase("trabajo");
+      }
+    }
+
+    function arrancarReloj() {
+      clearInterval(reloj);
+      reloj = setInterval(tic, 1000);
+    }
+
+    function tic() {
+      segundos = segundos - 1;
+
+      if (segundos > 0) {
+        textoTiempo.textContent = segundos;
+        if (segundos <= 3) {
+          pitido(660, 0.15);
+        }
+        return;
+      }
+
+      pitido(1000, 0.6);
+      siguienteFase();
+    }
+
+    function terminar() {
+      clearInterval(reloj);
+      reloj = null;
+      enPausa = false;
+      document.body.className = "fin";
+      textoFase.textContent = "¡Terminado!";
+      textoTiempo.textContent = 0;
+      botonPausa.textContent = "Pausar";
+      botonEmpezar.disabled = false;
+      botonPausa.disabled = true;
+      botonAnterior.disabled = true;
+      botonSiguiente.disabled = true;
+    }
+
+    // --- Botones ---
+    botonEmpezar.addEventListener("click", function () {
+      tiempoPreparacion = Number(inputPreparacion.value);
+      tiempoTrabajo = Number(inputTrabajo.value);
+      tiempoDescanso = Number(inputDescanso.value);
+      totalRondas = Number(inputRondas.value);
+      totalSeries = Number(inputSeries.value);
+      tiempoDescansoSeries = Number(inputDescansoSeries.value);
+
+      if (tiempoTrabajo < 1 || totalRondas < 1) {
+        textoFase.textContent = "Revisa: trabajo y rondas deben ser al menos 1";
+        return;
+      }
+      if (totalSeries < 1) {
+        totalSeries = 1;
+      }
+
+      rondaActual = 1;
+      serieActual = 1;
+      enPausa = false;
+      botonPausa.textContent = "Pausar";
+
+      botonEmpezar.disabled = true;
+      botonPausa.disabled = false;
+      botonAnterior.disabled = false;
+      botonSiguiente.disabled = false;
+
+      iniciarFase("preparacion");
+      arrancarReloj();
+    });
+
+    botonPausa.addEventListener("click", function () {
+      if (enPausa) {
+        enPausa = false;
+        botonPausa.textContent = "Pausar";
+        arrancarReloj();
+      } else {
+        enPausa = true;
+        botonPausa.textContent = "Reanudar";
+        clearInterval(reloj);
+      }
+    });
+
+    botonSiguiente.addEventListener("click", function () {
+      if (fase === "preparacion") {
+        iniciarFase("trabajo");
+      } else if (rondaActual < totalRondas) {
+        rondaActual = rondaActual + 1;
+        iniciarFase("trabajo");
+      } else if (serieActual < totalSeries) {
+        serieActual = serieActual + 1;
+        rondaActual = 1;
+        iniciarFase("trabajo");
+      } else {
+        terminar();
+        return;
+      }
+      if (!enPausa) {
+        arrancarReloj();
+      }
+    });
+
+    botonAnterior.addEventListener("click", function () {
+      if (rondaActual > 1) {
+        rondaActual = rondaActual - 1;
+      } else if (serieActual > 1) {
+        serieActual = serieActual - 1;
+        rondaActual = totalRondas;
+      }
+      iniciarFase("trabajo");
+      if (!enPausa) {
+        arrancarReloj();
+      }
+    });
+  </script>
+</body>
+</html>
