@@ -54,17 +54,22 @@
       font-variant-numeric: tabular-nums;
     }
 
-    /* Botones */
+    /* Botones: tres columnas iguales */
     .controles {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, 1fr);
       gap: 10px;
       margin: 16px 0;
     }
 
     .controles button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
       min-height: 56px;
-      font-size: 1.05rem;
+      padding: 0 6px;
+      font-size: 0.85rem;
       font-weight: 600;
       color: #ffffff;
       background: #374151;
@@ -78,9 +83,42 @@
       cursor: not-allowed;
     }
 
+    /* Iconos */
+    .controles svg {
+      display: block;
+      width: 24px;
+      height: 24px;
+      fill: currentColor;
+      flex-shrink: 0;
+    }
+
+    .texto-boton {
+      white-space: nowrap;
+    }
+
+    /* Empezar ocupa las tres columnas */
     #empezar {
       grid-column: 1 / -1;
+      font-size: 1.05rem;
       background: #16a34a;
+    }
+
+    /* El icono de play solo se ve en pausa */
+    #pausa .icono-play {
+      display: none;
+    }
+    #pausa.en-pausa .icono-pausa {
+      display: none;
+    }
+    #pausa.en-pausa .icono-play {
+      display: block;
+    }
+
+    /* En móviles estrechos quitamos la palabra "Ronda" para que quepa en una línea */
+    @media (max-width: 420px) {
+      .solo-ancho {
+        display: none;
+      }
     }
 
     /* Ajustes */
@@ -127,7 +165,6 @@
       border-color: #7c3aed;
     }
 
-    /* En pantallas más anchas, un poco más de aire arriba */
     @media (min-width: 600px) {
       body {
         padding-top: 40px;
@@ -145,9 +182,30 @@
 
   <section class="controles">
     <button id="empezar">Empezar</button>
-    <button id="pausa" disabled>Pausar</button>
-    <button id="anterior" disabled>Ronda anterior</button>
-    <button id="siguiente" disabled>Ronda siguiente</button>
+
+    <button id="anterior" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M11 18V6l-8.5 6 8.5 6zm.5-6 8.5 6V6l-8.5 6z"/>
+      </svg>
+      <span class="texto-boton"><span class="solo-ancho">Ronda </span>anterior</span>
+    </button>
+
+    <button id="pausa" disabled>
+      <svg class="icono-pausa" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+      </svg>
+      <svg class="icono-play" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M8 5v14l11-7z"/>
+      </svg>
+      <span class="texto-boton" id="textoPausa">Pausar</span>
+    </button>
+
+    <button id="siguiente" disabled>
+      <span class="texto-boton"><span class="solo-ancho">Ronda </span>siguiente</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/>
+      </svg>
+    </button>
   </section>
 
   <section class="ajustes">
@@ -184,6 +242,7 @@
     // --- Elementos de la página ---
     const botonEmpezar = document.getElementById("empezar");
     const botonPausa = document.getElementById("pausa");
+    const textoPausa = document.getElementById("textoPausa");
     const botonAnterior = document.getElementById("anterior");
     const botonSiguiente = document.getElementById("siguiente");
     const textoTiempo = document.getElementById("tiempo");
@@ -227,8 +286,13 @@
     }
 
     // --- Funciones ---
+    function actualizarBotonPausa() {
+      // Cambia el texto y, con la clase, el icono (pausa o play)
+      textoPausa.textContent = enPausa ? "Reanudar" : "Pausar";
+      botonPausa.classList.toggle("en-pausa", enPausa);
+    }
+
     function mostrarPantalla() {
-      // Cambia el color de la pantalla según la fase
       document.body.className = fase;
 
       textoTiempo.textContent = segundos;
@@ -315,10 +379,10 @@
       clearInterval(reloj);
       reloj = null;
       enPausa = false;
+      actualizarBotonPausa();
       document.body.className = "fin";
       textoFase.textContent = "¡Terminado!";
       textoTiempo.textContent = 0;
-      botonPausa.textContent = "Pausar";
       botonEmpezar.disabled = false;
       botonPausa.disabled = true;
       botonAnterior.disabled = true;
@@ -345,7 +409,7 @@
       rondaActual = 1;
       serieActual = 1;
       enPausa = false;
-      botonPausa.textContent = "Pausar";
+      actualizarBotonPausa();
 
       botonEmpezar.disabled = true;
       botonPausa.disabled = false;
@@ -359,11 +423,11 @@
     botonPausa.addEventListener("click", function () {
       if (enPausa) {
         enPausa = false;
-        botonPausa.textContent = "Pausar";
+        actualizarBotonPausa();
         arrancarReloj();
       } else {
         enPausa = true;
-        botonPausa.textContent = "Reanudar";
+        actualizarBotonPausa();
         clearInterval(reloj);
       }
     });
